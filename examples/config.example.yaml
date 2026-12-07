@@ -1,0 +1,41 @@
+# plex-triage-mcp configuration example
+# Default location: ~/.config/plex-triage/config.yaml
+# Or point to any file with PLEX_TRIAGE_CONFIG=/path/to/config.yaml
+
+country: US
+
+# Path to a chmod 600 env file containing secrets:
+#   PLEX_URL="http://192.168.1.50:32400"
+#   PLEX_TOKEN="..."
+#   OVERSEERR_URL="http://192.168.1.50:5055"       # optional (or JELLYSEERR_URL)
+#   OVERSEERR_API_KEY="..."                        # optional (or JELLYSEERR_API_KEY)
+# Direct environment variables always take precedence over this file.
+plex_env_path: ~/.config/plex-triage/plex.env
+
+# Local Plex library names to search (leave empty to search all movie & TV libraries)
+plex_libraries:
+  - Movies
+  - TV Shows
+
+# Active streaming subscriptions matched against Plex Discover availability slugs.
+# Channel add-ons ("... via Prime Video") are automatically ignored.
+subscriptions:
+  - name: Netflix
+    platforms: [netflix, netflix-basic-with-ads]
+  - name: HBO Max
+    platforms: [max, hbo-max]
+  - name: Prime Video
+    platforms: [amazon-prime-video, prime-video]
+  - name: Apple TV
+    platforms: [appletv, apple-tv-plus]
+
+# Note ad-supported free options (Tubi, Pluto TV, Hoopla, Plex Free) as extra info
+# without moving titles out of the "Add to Plex" bucket.
+show_free_ad_supported_note: true
+
+# Local library cache TTL in seconds and max concurrent Plex Discover requests
+cache_ttl_seconds: 300
+max_concurrency: 5
+
+# Optional default Apple Reminders list (macOS CLI only)
+default_reminders_list: Movie Night

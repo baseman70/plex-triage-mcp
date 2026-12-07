@@ -1,0 +1,58 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "plex-triage-mcp"
+version = "0.1.0"
+description = "MCP server and CLI for triaging movie & TV lists against a local Plex library and live streaming subscriptions via Plex Discover."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Chris Sommers", email = "chris.sommers@icloud.com" }]
+keywords = ["plex", "mcp", "movies", "streaming", "watchlist", "self-hosted", "homelab"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "httpx>=0.27.0",
+    "mcp>=2.0.0",
+    "pydantic>=2.7.0",
+    "pyyaml>=6.0.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/baseman70/plex-triage-mcp"
+Repository = "https://github.com/baseman70/plex-triage-mcp"
+Issues = "https://github.com/baseman70/plex-triage-mcp/issues"
+
+[project.scripts]
+plex-triage-mcp = "plex_triage.mcp_server:main"
+plex-triage = "plex_triage.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/plex_triage"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
