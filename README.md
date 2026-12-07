@@ -1,5 +1,10 @@
 # plex-triage-mcp
 
+[![CI](https://github.com/baseman70/plex-triage-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/baseman70/plex-triage-mcp/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/plex-triage-mcp.svg)](https://pypi.org/project/plex-triage-mcp/)
+[![Python versions](https://img.shields.io/pypi/pyversions/plex-triage-mcp.svg)](https://pypi.org/project/plex-triage-mcp/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 An **MCP server** and **CLI** that triages movie and TV lists (handwritten notes, screenshots, podcast recs, Letterboxd lists) against:
 
 1. **Your local Plex Media Server** — already owned? (library + resolution)
