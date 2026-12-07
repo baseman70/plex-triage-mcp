@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 MediaType = Literal["movie", "tv", "auto"]
 Bucket = Literal["on_plex", "streaming", "add_to_plex", "not_found"]
+PickerMode = Literal["home_theater", "household", "wan"]
+PickerMediaType = Literal["auto", "movie", "tv", "episode"]
 
 
 class SubscriptionSpec(BaseModel):
@@ -15,6 +17,50 @@ class SubscriptionSpec(BaseModel):
 
     name: str
     platforms: list[str] = Field(default_factory=list)
+
+
+class HardwareProfileConfig(BaseModel):
+    """User's Plex server & client hardware profile for ranking media encodes."""
+
+    default_mode: PickerMode = Field(
+        default="home_theater",
+        description="Default client scoring mode: 'home_theater', 'household', or 'wan'.",
+    )
+    soft_max_gb: float = Field(
+        default=30.0,
+        gt=0.0,
+        description="Soft storage size cap in GiB (files/packs above this incur graduated penalties).",
+    )
+    default_season_eps: int = Field(
+        default=10,
+        ge=1,
+        le=200,
+        description="Fallback episode count for TV season packs when not specified.",
+    )
+    av1_hw_decode: bool = Field(
+        default=False,
+        description="Whether your Plex server/clients support hardware AV1 decoding.",
+    )
+    has_4k_hdr_tv: bool = Field(
+        default=True,
+        description="Whether your primary display supports 4K HDR/Dolby Vision.",
+    )
+    has_surround_avr: bool = Field(
+        default=True,
+        description="Whether your primary setup includes a 5.1/7.1 AVR or soundbar.",
+    )
+    secondary_clients_transcode_lossless: bool = Field(
+        default=True,
+        description="Flag lossless TrueHD/DTS-HD tracks as transcoding on secondary TV/Apple TV clients.",
+    )
+    pgs_burn_in_warning: bool = Field(
+        default=True,
+        description="Include a brief SRT vs. PGS subtitle tip for Blu-ray/Remux releases.",
+    )
+    weights_override: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Optional partial override dict merged into the default scoring weights.",
+    )
 
 
 class MediaQuery(BaseModel):
@@ -180,3 +226,56 @@ class OverseerrBatchResult(BaseModel):
     requested: list[OverseerrRequestOutcome] = Field(default_factory=list)
     already_exists: list[OverseerrRequestOutcome] = Field(default_factory=list)
     failed: list[OverseerrRequestOutcome] = Field(default_factory=list)
+
+
+class MediaReleaseInput(BaseModel):
+    """Single video release / encode row to evaluate against a Plex hardware profile."""
+
+    name: str = Field(..., min_length=1, description="Release filename or title string.")
+    size: str | float | None = Field(
+        default=None,
+        description="File/pack size (e.g. '18.4 GiB', '950 MiB', or numeric GiB).",
+    )
+    meta: str = Field(default="", description="Optional extra metadata/notes from the source list.")
+
+
+class RankedRelease(BaseModel):
+    """Scored and ranked media release candidate."""
+
+    rank: int
+    score: float
+    name: str
+    size_gib: float | None = None
+    specs: str
+    resolution: str
+    codec: str
+    dynamic_range: str
+    source: str
+    audio_codec: str
+    audio_channels: str
+    has_atmos: bool = False
+    breakdown: dict[str, float] = Field(default_factory=dict)
+    strengths: list[str] = Field(default_factory=list)
+    flags: list[str] = Field(default_factory=list)
+
+
+class SkippedRelease(BaseModel):
+    """Auto-skipped release (e.g. raw BDMV/ISO disc folder or low-quality CAM)."""
+
+    name: str
+    size_gib: float | None = None
+    reason: str
+
+
+class MediaPickReport(BaseModel):
+    """Complete ranked evaluation of media releases against the user's Plex hardware profile."""
+
+    mode: PickerMode
+    kind: Literal["movie", "season", "episode"]
+    episodes: int | None = None
+    soft_max_gb: float
+    av1_hw_decode: bool
+    top_pick: RankedRelease | None = None
+    all_client_alternative: RankedRelease | None = None
+    ranked: list[RankedRelease] = Field(default_factory=list)
+    skipped: list[SkippedRelease] = Field(default_factory=list)

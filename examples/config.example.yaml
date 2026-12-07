@@ -37,5 +37,19 @@ show_free_ad_supported_note: true
 cache_ttl_seconds: 300
 max_concurrency: 5
 
+# Hardware profile for ranking video encodes (`rank_media_releases` / `plex-triage pick`)
+hardware_profile:
+  # home_theater: Shield/HTPC + 4K HDR/DV TV + AVR (lossless TrueHD/DTS-HD passthrough)
+  # household:    Mixed Apple TV / Smart TVs (DDP/EAC3/AC3 Direct Play across all clients)
+  # wan:          Compact remote/mobile streaming
+  default_mode: home_theater
+  soft_max_gb: 30.0
+  default_season_eps: 10
+  av1_hw_decode: false        # Set true on Intel 12th-gen+/N100, Apple Silicon, RTX 30/40+
+  has_4k_hdr_tv: true
+  has_surround_avr: true
+  secondary_clients_transcode_lossless: true
+  pgs_burn_in_warning: true
+
 # Optional default Apple Reminders list (macOS CLI only)
 default_reminders_list: Movie Night

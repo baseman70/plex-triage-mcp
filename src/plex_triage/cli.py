@@ -10,11 +10,16 @@ from pathlib import Path
 
 from plex_triage.config import DEFAULT_CONFIG_DIR, load_config
 from plex_triage.engine import TriageEngine, parse_input_entries, render_markdown
+from plex_triage.media_picker import (
+    parse_release_entries,
+    rank_media_releases,
+    render_pick_markdown,
+)
 from plex_triage.models import OverseerrRequestInput
 from plex_triage.setup_wizard import print_mcp_config_snippet, run_doctor, run_init_wizard
 from plex_triage.sinks.reminders_macos import add_to_apple_reminders
 
-SUBCOMMANDS = {"init", "doctor", "mcp-config", "triage"}
+SUBCOMMANDS = {"init", "doctor", "mcp-config", "triage", "pick"}
 
 
 async def _run_triage(args: argparse.Namespace) -> int:
@@ -119,6 +124,30 @@ async def _run_triage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_pick(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    raw_text = args.input.read_text(encoding="utf-8") if args.input else sys.stdin.read()
+    entries = parse_release_entries(raw_text)
+    if not entries:
+        print("No media release entries provided.", file=sys.stderr)
+        return 1
+
+    report = rank_media_releases(
+        entries,
+        profile=config.hardware_profile,
+        media_type=args.type,
+        mode=args.mode,
+        episodes=args.episodes,
+        soft_max_gb=args.max_gb,
+        av1_hw_decode=args.av1_hw_decode,
+    )
+    if args.format == "json":
+        print(json.dumps(report.model_dump(), indent=2))
+    else:
+        print(render_pick_markdown(report))
+    return 0
+
+
 def _add_triage_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--input", "-i", type=Path, help="Input JSON or text file (defaults to stdin)")
     parser.add_argument("--config", "-c", type=Path, help="Optional YAML config path")
@@ -199,6 +228,29 @@ def main(argv: list[str] | None = None) -> None:
     p_mcp.add_argument("--config", "-c", type=Path, help="Path to config.yaml")
     p_mcp.add_argument("--local-repo", type=Path, default=None, help="Local checkout directory")
 
+    p_pick = sub.add_parser(
+        "pick",
+        help="Rank video file encodes/releases against your Plex hardware profile",
+    )
+    p_pick.add_argument("--input", "-i", type=Path, help="Input JSON or text file (defaults to stdin)")
+    p_pick.add_argument("--config", "-c", type=Path, help="Optional YAML config path")
+    p_pick.add_argument("--type", "-t", choices=["auto", "movie", "tv", "episode"], default="auto")
+    p_pick.add_argument(
+        "--mode",
+        "-m",
+        choices=["home_theater", "shield", "household", "wan"],
+        help="Client scoring mode (default from config: home_theater)",
+    )
+    p_pick.add_argument("--episodes", "-e", type=int, help="Episode count for TV season packs")
+    p_pick.add_argument("--max-gb", type=float, help="Override soft storage cap in GiB")
+    p_pick.add_argument(
+        "--av1-hw-decode",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Override whether your server/clients have hardware AV1 decode",
+    )
+    p_pick.add_argument("--format", "-f", choices=["markdown", "json"], default="markdown")
+
     args = parser.parse_args(raw_argv)
 
     if args.command == "init":
@@ -215,6 +267,8 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(asyncio.run(run_doctor(args.config)))
     if args.command == "mcp-config":
         raise SystemExit(print_mcp_config_snippet(args.config, args.local_repo))
+    if args.command == "pick":
+        raise SystemExit(_run_pick(args))
 
     raise SystemExit(asyncio.run(_run_triage(args)))
 

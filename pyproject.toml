@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "plex-triage-mcp"
-version = "0.1.0"
-description = "MCP server and CLI for triaging movie & TV lists against a local Plex library and live streaming subscriptions via Plex Discover."
+version = "0.2.0"
+description = "MCP server and CLI for triaging movie & TV lists against a local Plex server and live streaming subscriptions, plus ranking video encodes for your Plex hardware setup."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

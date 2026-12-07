@@ -24,10 +24,13 @@ async def test_mcp_tools_resources_and_prompts_without_overseerr(
             "triage_titles",
             "search_candidates",
             "list_plex_libraries",
+            "rank_media_releases",
             "add_to_plex_watchlist",
         }
         assert tools_by_name["triage_titles"].annotations is not None
         assert tools_by_name["triage_titles"].annotations.read_only_hint is True
+        assert tools_by_name["rank_media_releases"].annotations is not None
+        assert tools_by_name["rank_media_releases"].annotations.read_only_hint is True
         assert tools_by_name["add_to_plex_watchlist"].annotations is not None
         assert tools_by_name["add_to_plex_watchlist"].annotations.read_only_hint is False
 
@@ -75,7 +78,34 @@ async def test_mcp_tools_resources_and_prompts_without_overseerr(
         assert wl_data["failed"] == []
         assert mock_state.watchlist_calls == ["rk-portrait"]
 
-        # 6. Resource: plex-triage://config must NOT leak token
+        # 5b. rank_media_releases
+        pick_res = await client.call_tool(
+            "rank_media_releases",
+            {
+                "media_type": "movie",
+                "items": [
+                    {
+                        "name": "Example.2024.2160p.BluRay.10bit.DV.HDR.TrueHD.Atmos.7.1.x265",
+                        "size": "19.5 GiB",
+                    },
+                    {
+                        "name": "Example.2024.2160p.WEB-DL.10bit.DV.HDR.DDP5.1.Atmos.H265",
+                        "size": "14.8 GiB",
+                    },
+                    {
+                        "name": "Example.2024.BDMV.BD50",
+                        "size": "44.0 GiB",
+                    },
+                ],
+            },
+        )
+        assert not pick_res.is_error
+        pick_data = pick_res.structured_content or json.loads(pick_res.content[0].text)
+        assert "TrueHD.Atmos" in pick_data["top_pick"]["name"]
+        assert "DDP5.1" in pick_data["all_client_alternative"]["name"]
+        assert len(pick_data["skipped"]) == 1
+
+        # 6. Resource: plex-triage://config must NOT leak token and includes hardware_profile
         res_out = await client.read_resource("plex-triage://config")
         raw_cfg = res_out.contents[0].text
         assert "super-secret-test-token" not in raw_cfg
@@ -83,11 +113,16 @@ async def test_mcp_tools_resources_and_prompts_without_overseerr(
         assert cfg_data["country"] == "US"
         assert cfg_data["plex_token_configured"] is True
         assert cfg_data["overseerr_configured"] is False
+        assert cfg_data["hardware_profile"]["default_mode"] == "home_theater"
 
-        # 7. Prompt: triage_list
+        # 7. Prompts: triage_list & pick_best_release
         prompt_res = await client.get_prompt("triage_list", {"source_notes": "Dune 2"})
         assert "triage_titles" in prompt_res.messages[0].content.text
         assert "Dune 2" in prompt_res.messages[0].content.text
+
+        pick_prompt = await client.get_prompt("pick_best_release", {"source_notes": "4K list"})
+        assert "rank_media_releases" in pick_prompt.messages[0].content.text
+        assert "4K list" in pick_prompt.messages[0].content.text
 
 
 async def test_mcp_overseerr_tool_registered_and_executes(

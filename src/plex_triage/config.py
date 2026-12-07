@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 import yaml
 from pydantic import BaseModel, Field, SecretStr
 
-from plex_triage.models import SubscriptionSpec
+from plex_triage.models import HardwareProfileConfig, SubscriptionSpec
 
 DEFAULT_CONFIG_DIR = Path("~/.config/plex-triage")
 DEFAULT_CONFIG_FILE = DEFAULT_CONFIG_DIR / "config.yaml"
@@ -144,6 +144,10 @@ class TriageConfig(BaseModel):
     max_concurrency: int = Field(default=5, ge=1, le=20)
     client_identifier: str = "plex-triage-mcp"
     default_reminders_list: str = "Movie Night"
+    hardware_profile: HardwareProfileConfig = Field(
+        default_factory=HardwareProfileConfig,
+        description="Plex server & client hardware profile for ranking media releases.",
+    )
 
     @property
     def overseerr_enabled(self) -> bool:
@@ -170,7 +174,7 @@ class TriageConfig(BaseModel):
             "X-Plex-Token": token,
             "X-Plex-Client-Identifier": self.client_identifier,
             "X-Plex-Product": "plex-triage-mcp",
-            "X-Plex-Version": "0.1.0",
+            "X-Plex-Version": "0.2.0",
             "Accept": "application/json",
         }
 
@@ -202,6 +206,7 @@ class TriageConfig(BaseModel):
             "show_free_ad_supported_note": self.show_free_ad_supported_note,
             "cache_ttl_seconds": self.cache_ttl_seconds,
             "max_concurrency": self.max_concurrency,
+            "hardware_profile": self.hardware_profile.model_dump(exclude={"weights_override"}),
         }
 
 
@@ -310,6 +315,17 @@ def load_config(config_path: Path | str | None = None) -> TriageConfig:
     )
     default_reminders = str(raw_yaml.get("default_reminders_list", "Movie Night"))
 
+    raw_hw = raw_yaml.get("hardware_profile")
+    hw_data: dict[str, Any] = dict(raw_hw) if isinstance(raw_hw, dict) else {}
+    if os.environ.get("PLEX_TRIAGE_PICKER_MODE"):
+        raw_mode = os.environ["PLEX_TRIAGE_PICKER_MODE"].strip().lower().replace("-", "_")
+        hw_data["default_mode"] = "home_theater" if raw_mode in {"shield", "avr"} else raw_mode
+    if os.environ.get("PLEX_TRIAGE_SOFT_MAX_GB"):
+        hw_data["soft_max_gb"] = float(os.environ["PLEX_TRIAGE_SOFT_MAX_GB"])
+    if os.environ.get("PLEX_TRIAGE_AV1_HW_DECODE") is not None:
+        hw_data["av1_hw_decode"] = _parse_bool(os.environ.get("PLEX_TRIAGE_AV1_HW_DECODE"), False)
+    hardware_profile = HardwareProfileConfig(**hw_data)
+
     return TriageConfig(
         plex_url=plex_url,
         plex_token=SecretStr(plex_token),
@@ -322,4 +338,5 @@ def load_config(config_path: Path | str | None = None) -> TriageConfig:
         cache_ttl_seconds=cache_ttl,
         max_concurrency=max_concurrency,
         default_reminders_list=default_reminders,
+        hardware_profile=hardware_profile,
     )

@@ -12,7 +12,14 @@ from mcp.types import ToolAnnotations
 
 from plex_triage.config import TriageConfig, load_config
 from plex_triage.engine import TriageEngine
-from plex_triage.models import MediaQuery, MediaType, OverseerrRequestInput
+from plex_triage.media_picker import rank_media_releases
+from plex_triage.models import (
+    MediaQuery,
+    MediaReleaseInput,
+    MediaType,
+    OverseerrRequestInput,
+    PickerMediaType,
+)
 
 
 def create_server(
@@ -37,12 +44,13 @@ def create_server(
 
     mcp = MCPServer(
         name="plex-triage",
-        version="0.1.0",
+        version="0.2.0",
         instructions=(
             "Triage movie and TV lists against the user's local Plex Media Server and active "
-            "streaming subscriptions via Plex Discover. Always run read-only triage/search tools "
-            "first and confirm with the user before calling write tools (add_to_plex_watchlist "
-            "or request_in_overseerr) unless they explicitly asked to perform those actions."
+            "streaming subscriptions via Plex Discover, and rank video file encodes against the "
+            "user's Plex hardware profile (`rank_media_releases`). Always run read-only lookup/"
+            "ranking tools first and confirm with the user before calling write tools "
+            "(add_to_plex_watchlist or request_in_overseerr) unless they explicitly asked."
         ),
         lifespan=_lifespan,
     )
@@ -135,6 +143,45 @@ def create_server(
         }
 
     @mcp.tool(
+        name="rank_media_releases",
+        annotations=ToolAnnotations(
+            title="Rank Media Releases for Your Plex Setup",
+            read_only_hint=True,
+            destructive_hint=False,
+            idempotent_hint=True,
+            open_world_hint=False,
+        ),
+    )
+    async def rank_media_releases_tool(
+        items: list[MediaReleaseInput],
+        ctx: Context,
+        media_type: PickerMediaType = "auto",
+        mode: str | None = None,
+        episodes: int | None = None,
+        soft_max_gb: float | None = None,
+        av1_hw_decode: bool | None = None,
+    ) -> dict[str, Any]:
+        """Rank a list of video file encodes/releases for optimal Plex Direct Play, audio/HDR quality, and storage efficiency.
+
+        Evaluates each release against the user's configured hardware profile (modes:
+        'home_theater' for lossless AVR passthrough, 'household' for Apple TV/Smart TV Direct Play,
+        or 'wan' for compact remote streaming). Auto-skips raw BDMV/ISO disc folders and CAMs,
+        flags AV1 when hardware decode is unavailable, and suggests an all-client alternative if
+        the #1 home-theater pick uses lossless audio that transcodes on secondary TVs.
+        """
+        engine = _get_engine(ctx)
+        report = rank_media_releases(
+            items=items,
+            profile=engine.config.hardware_profile,
+            media_type=media_type,
+            mode=mode,
+            episodes=episodes,
+            soft_max_gb=soft_max_gb,
+            av1_hw_decode=av1_hw_decode,
+        )
+        return report.model_dump()
+
+    @mcp.tool(
         name="add_to_plex_watchlist",
         annotations=ToolAnnotations(
             title="Add Titles to Plex Watchlist",
@@ -209,6 +256,28 @@ def create_server(
             "   Flag any ambiguous handwriting or remake disambiguations.\n"
             f"5. Only call `add_to_plex_watchlist`{overseerr_note} if the user explicitly asked for it "
             "(otherwise offer those actions after showing the summary)."
+            f"{extra}"
+        )
+
+    @mcp.prompt(
+        name="pick_best_release",
+        description="Extract video file encodes from a screenshot or pasted list and pick the best match for your Plex setup.",
+    )
+    def pick_best_release_prompt(source_notes: str = "") -> str:
+        extra = f"\n\nUser input / notes:\n{source_notes}" if source_notes.strip() else ""
+        return (
+            "Follow this workflow to pick the best video release/encode for the user's Plex setup:\n"
+            "1. Read `plex-triage://config` if you need to check the user's configured hardware profile "
+            "(default mode, soft GiB cap, AV1 hardware decode).\n"
+            "2. Accurately transcribe every visible release row (exact filename + size such as '18.4 GiB'). "
+            "Identify whether it is a movie, TV season pack (and episode count if known), or single episode.\n"
+            "3. Call `rank_media_releases` with the extracted rows (pass `mode='household'` or `mode='wan'` "
+            "only if the user asked for all-client or remote playback).\n"
+            "4. Present a concise recommendation:\n"
+            "   - **#1 Top Pick** and why it wins (resolution/HDR, audio Direct Play, GiB efficiency)\n"
+            "   - **Best All-Client Alternative** (if `all_client_alternative` is returned)\n"
+            "   - Compact ranked table of the top 5–6 contenders + brief Skip List (BDMV/ISO, AV1, starved/oversized)\n"
+            "   - 1-line SRT vs. PGS subtitle tip if the top pick is a Blu-ray/Remux source."
             f"{extra}"
         )
 

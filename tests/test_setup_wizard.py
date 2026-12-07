@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from plex_triage.config import load_config
-from plex_triage.models import SubscriptionSpec
+from plex_triage.models import HardwareProfileConfig, SubscriptionSpec
 from plex_triage.setup_wizard import (
     build_mcp_server_entry,
     discover_plex_servers,
@@ -46,6 +46,11 @@ def test_write_config_files_permissions_and_roundtrip(
         plex_libraries=["Movies"],
         overseerr_url="http://192.0.2.50:5055",
         overseerr_api_key="ov-wizard-secret",
+        hardware_profile=HardwareProfileConfig(
+            default_mode="household",
+            soft_max_gb=25.0,
+            av1_hw_decode=True,
+        ),
     )
 
     assert cfg_path.exists()
@@ -66,6 +71,9 @@ def test_write_config_files_permissions_and_roundtrip(
     assert loaded.country == "GB"
     assert loaded.plex_libraries == ["Movies"]
     assert loaded.subscription_names() == ["Netflix"]
+    assert loaded.hardware_profile.default_mode == "household"
+    assert loaded.hardware_profile.soft_max_gb == 25.0
+    assert loaded.hardware_profile.av1_hw_decode is True
 
 
 def test_install_mcp_client_config_merges_and_backs_up(tmp_path: Path) -> None:

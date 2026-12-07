@@ -29,7 +29,7 @@ from plex_triage.config import (
     load_config,
 )
 from plex_triage.engine import TriageEngine
-from plex_triage.models import SubscriptionSpec
+from plex_triage.models import HardwareProfileConfig, PickerMode, SubscriptionSpec
 
 PLEX_TV_BASE = "https://plex.tv"
 PLEX_AUTH_URL = "https://app.plex.tv/auth"
@@ -123,6 +123,7 @@ def write_config_files(
     plex_libraries: list[str],
     overseerr_url: str = "",
     overseerr_api_key: str = "",
+    hardware_profile: HardwareProfileConfig | None = None,
 ) -> tuple[Path, Path]:
     """Write secrets to plex.env (chmod 600) and preferences to config.yaml."""
     out_dir = config_dir.expanduser()
@@ -147,6 +148,7 @@ def write_config_files(
     if sys.platform != "win32":
         os.chmod(env_path, 0o600)
 
+    hw = hardware_profile or HardwareProfileConfig()
     yaml_doc: dict[str, Any] = {
         "country": country.upper(),
         "plex_env_path": str(env_path),
@@ -157,6 +159,14 @@ def write_config_files(
         "show_free_ad_supported_note": True,
         "cache_ttl_seconds": 300,
         "max_concurrency": 5,
+        "hardware_profile": {
+            "default_mode": hw.default_mode,
+            "soft_max_gb": hw.soft_max_gb,
+            "default_season_eps": hw.default_season_eps,
+            "av1_hw_decode": hw.av1_hw_decode,
+            "has_4k_hdr_tv": hw.has_4k_hdr_tv,
+            "has_surround_avr": hw.has_surround_avr,
+        },
     }
     cfg_path.write_text(
         "# plex-triage-mcp preferences (safe to edit; secrets live in plex.env)\n"
@@ -178,7 +188,7 @@ async def plex_pin_login(
     headers = {
         "X-Plex-Product": "plex-triage-mcp",
         "X-Plex-Client-Identifier": client_id,
-        "X-Plex-Version": "0.1.0",
+        "X-Plex-Version": "0.2.0",
         "Accept": "application/json",
     }
     own_client = http_client is None
@@ -298,7 +308,7 @@ async def run_init_wizard(
     print("=== plex-triage-mcp Interactive Setup ===\n")
 
     # 1. Plex Auth
-    print("Step 1/5: Plex Authentication")
+    print("Step 1/6: Plex Authentication")
     print("  1) Sign in via browser (Plex PIN OAuth — recommended, no manual token hunting)")
     print("  2) Paste an existing X-Plex-Token")
     auth_choice = _prompt("Choose option", "1")
@@ -311,7 +321,7 @@ async def run_init_wizard(
             return 1
 
     # 2. Local Plex Server
-    print("\nStep 2/5: Local Plex Media Server (optional — press Enter to skip for streaming-only)")
+    print("\nStep 2/6: Local Plex Media Server (optional — press Enter to skip for streaming-only)")
     discovered = await discover_plex_servers(plex_token)
     plex_url = ""
     if discovered:
@@ -347,7 +357,7 @@ async def run_init_wizard(
                         plex_libraries.append(libs[int(tok) - 1].title)
 
     # 4. Country & Streaming Subscriptions
-    print("\nStep 3/5: Country & Streaming Subscriptions")
+    print("\nStep 3/6: Country & Streaming Subscriptions")
     country = _prompt("ISO country code", "US").upper()
     print("Available streaming presets:")
     for idx, key in enumerate(CANONICAL_PRESET_KEYS, start=1):
@@ -374,7 +384,7 @@ async def run_init_wizard(
             subscriptions.append(spec)
 
     # 5. Optional Overseerr / Jellyseerr
-    print("\nStep 4/5: Optional Overseerr / Jellyseerr Integration")
+    print("\nStep 4/6: Optional Overseerr / Jellyseerr Integration")
     overseerr_url = ""
     overseerr_api_key = ""
     if _prompt_yes_no("Configure Overseerr or Jellyseerr for 'Add to Plex' requests?", False):
@@ -390,6 +400,28 @@ async def run_init_wizard(
                 ok, msg = await engine.check_overseerr_status()
             print(f"  {'✅' if ok else '⚠️ '} Overseerr check: {msg}")
 
+    # 5b. Hardware Profile for Media Release Picker
+    print("\nStep 5/6: Plex Hardware Profile (for ranking video file encodes)")
+    print("  1) home_theater — Shield / HTPC + 4K HDR/DV TV + 5.1/7.1 AVR (lossless audio passthrough)")
+    print("  2) household    — Mixed Apple TV / Smart TVs (DDP/AC3 Direct Play across all clients)")
+    print("  3) wan          — Remote / mobile streaming (compact bitrate)")
+    mode_choice = _prompt("Default playback mode", "1")
+    mode_map: dict[str, PickerMode] = {"1": "home_theater", "2": "household", "3": "wan"}
+    default_mode: PickerMode = mode_map.get(mode_choice, "home_theater")
+    av1_hw = _prompt_yes_no(
+        "Does your Plex server/primary client support hardware AV1 decoding?", False
+    )
+    raw_cap = _prompt("Soft storage size cap per movie/pack in GiB", "30")
+    try:
+        soft_max_gb = max(1.0, float(raw_cap))
+    except ValueError:
+        soft_max_gb = 30.0
+    hw_profile = HardwareProfileConfig(
+        default_mode=default_mode,
+        soft_max_gb=soft_max_gb,
+        av1_hw_decode=av1_hw,
+    )
+
     cfg_path, env_path = write_config_files(
         config_dir=config_dir,
         plex_url=plex_url,
@@ -399,13 +431,14 @@ async def run_init_wizard(
         plex_libraries=plex_libraries,
         overseerr_url=overseerr_url,
         overseerr_api_key=overseerr_api_key,
+        hardware_profile=hw_profile,
     )
     print("\nSaved configuration:")
     print(f"  - Preferences: {cfg_path}")
     print(f"  - Credentials: {env_path} (chmod 600)")
 
     # 6. Install into MCP clients
-    print("\nStep 5/5: MCP Client Configuration")
+    print("\nStep 6/6: MCP Client Configuration")
     server_entry = build_mcp_server_entry(cfg_path, use_local_repo=use_local_repo)
     client_paths = detect_mcp_client_paths()
 
@@ -451,6 +484,11 @@ async def run_doctor(config_path: Path | None = None) -> int:
     print(f"Plex server:   {pub['plex_server_host']}")
     print(f"Plex token:    {'configured' if pub['plex_token_configured'] else 'MISSING'}")
     print(f"Overseerr:     {pub['overseerr_host'] if pub['overseerr_configured'] else 'not configured'}")
+    hw = pub["hardware_profile"]
+    print(
+        f"Media picker:  mode={hw['default_mode']} · cap={hw['soft_max_gb']:.0f} GiB · "
+        f"AV1 HW decode={'yes' if hw['av1_hw_decode'] else 'no'}"
+    )
 
     # Check default plex.env permissions if present
     env_file = Path(os.environ.get("PLEX_ENV_FILE") or DEFAULT_ENV_FILE).expanduser()
