@@ -7,10 +7,10 @@
 
 An **MCP server** and **CLI** that triages movie and TV lists (handwritten notes, screenshots, podcast recs, Letterboxd lists) against:
 
-1. **Your local Plex Media Server** — already owned? (library + resolution)
-2. **Live streaming availability via Plex Discover** — included on your active subscriptions? (direct watch links)
-3. **Plex Universal Watchlist** — one-step queue updates visible on Shield, Apple TV, mobile, and web
-4. **Optional Overseerr / Jellyseerr** — request missing *"Add to Plex"* titles with automatic TMDB ID resolution
+1. **Your local Plex Media Server** — checks which titles are already in your library (with library name and resolution)
+2. **Live streaming availability via Plex Discover** — finds titles included with your active streaming subscriptions (with direct watch links)
+3. **Plex Universal Watchlist** — adds matched titles to your Watchlist (synced across Shield, Apple TV, mobile, and web)
+4. **Optional Overseerr / Jellyseerr** — requests missing *"Add to Plex"* titles with automatic TMDB ID resolution
 
 **One token, zero extra streaming API keys.** Everything uses your Plex account token (via built-in browser PIN login or `PLEX_TOKEN`) — no TMDB key, no JustWatch scraping, and no paid streaming API subscription required.
 
