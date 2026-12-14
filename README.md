@@ -17,6 +17,16 @@ An **MCP server** and **CLI** that triages movie and TV lists (handwritten notes
 
 ---
 
+## Screenshots
+
+### Handwritten Movie List → 3-Bucket Triage & Plex Watchlist
+![Handwritten movie list triaged across local Plex, streaming subscriptions, and Plex Watchlist](https://raw.githubusercontent.com/baseman70/plex-triage-mcp/main/docs/images/triage-before-after.png)
+
+### Hardware-Aware Media Release Picker (`rank_media_releases` / `plex-triage pick`)
+![Hardware-aware Plex media release ranking showing top pick, all-client alternative, storage cap, and AV1 flags](https://raw.githubusercontent.com/baseman70/plex-triage-mcp/main/docs/images/media-picker-demo.png)
+
+---
+
 ## Features
 
 - **Interactive installer & setup wizard (`plex-triage init`):** Signs in via official Plex browser PIN OAuth, auto-discovers your local Plex server and libraries, configures subscriptions, optional Overseerr/Jellyseerr, and your hardware profile, saves secrets to `chmod 600` `~/.config/plex-triage/plex.env`, and safely registers `plex-triage` in Claude Desktop, Cursor, or Antigravity (never writing tokens into client JSON files).
